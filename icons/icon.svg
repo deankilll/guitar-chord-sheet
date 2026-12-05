@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#1c1917" rx="0"/><g transform="translate(-37.6 -101.8) scale(1.2337)"><rect x="105" y="178" width="260" height="22" fill="#fafaf9" rx="3"/>
+<line x1="110.0" y1="200" x2="110.0" y2="450" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="160.0" y1="200" x2="160.0" y2="450" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="210.0" y1="200" x2="210.0" y2="450" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="260.0" y1="200" x2="260.0" y2="450" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="310.0" y1="200" x2="310.0" y2="312.5" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="110" y1="262.5" x2="310.0" y2="262.5" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="110" y1="325.0" x2="260.0" y2="325.0" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="110" y1="387.5" x2="260.0" y2="387.5" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="110" y1="450.0" x2="260.0" y2="450.0" stroke="#fafaf9" stroke-width="11" stroke-linecap="round"/>
+<line x1="310.0" y1="200" x2="310.0" y2="450" stroke="#fafaf9" stroke-opacity=".3" stroke-width="5" stroke-dasharray="10 10"/>
+<line x1="360.0" y1="200" x2="360.0" y2="450" stroke="#fafaf9" stroke-opacity=".3" stroke-width="5" stroke-dasharray="10 10"/>
+<line x1="260.0" y1="262.5" x2="360" y2="262.5" stroke="#fafaf9" stroke-opacity=".3" stroke-width="5" stroke-dasharray="10 10"/>
+<line x1="260.0" y1="325.0" x2="360" y2="325.0" stroke="#fafaf9" stroke-opacity=".3" stroke-width="5" stroke-dasharray="10 10"/>
+<line x1="260.0" y1="387.5" x2="360" y2="387.5" stroke="#fafaf9" stroke-opacity=".3" stroke-width="5" stroke-dasharray="10 10"/>
+<line x1="260.0" y1="450.0" x2="360" y2="450.0" stroke="#fafaf9" stroke-opacity=".3" stroke-width="5" stroke-dasharray="10 10"/>
+<g transform="translate(310.0 312.5) rotate(-35)"><path d="M0 0 L-14 -36 L14 -36Z" fill="#f5d0a9"/><path d="M0 0 L-5 -13 L5 -13Z" fill="#1c1917"/><rect x="-14" y="-170" width="28" height="134" fill="#FACC15"/><rect x="-14" y="-190" width="28" height="20" fill="#d6d3d1"/><rect x="-14" y="-210" width="28" height="22" rx="6" fill="#f472b6"/></g></g></svg>
