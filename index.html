@@ -2228,7 +2228,7 @@
 </div>
 
 <footer class="no-print text-center text-xs text-stone-400 dark:text-stone-500 pt-2 pb-28 md:pb-6" dir="rtl">
-  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.55</span>
+  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.56</span>
 </footer>
 
 <!-- ============ CARD ACTION BAR ============ -->
@@ -5781,7 +5781,7 @@ $('#trSheet').addEventListener('click', e => {
   if (b && !b.disabled) trChange(b.dataset.tr, +b.dataset.d || 0);
 });
 
-/* ---------- v1.0.55: student mode (?student=1, opened from the student page) ----------
+/* ---------- v1.0.56: student mode (?student=1, opened from the student page) ----------
    The student sees the chord sheet and the chart and can export them. Nothing can be edited, and nothing is
    written to this device's saved work. #from-student: the student page sends a song file made by this app
    (PDF / PNG / JPG / JSON) or a list of chord names, with the view to open and the capo. */
@@ -5808,7 +5808,7 @@ if (STUDENT) {
   try { const last = sessionStorage.getItem('cg_stu'); if (last && location.hash !== '#from-student') setTimeout(() => stuShow(JSON.parse(last)), 0); } catch (e) { /* ignore */ }
   if (location.hash === '#from-student') {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
-    const op = window.opener;
+    const op = window.opener || (window.parent !== window ? window.parent : null);
     if (op) {
       addEventListener('message', async e => {
         if (e.origin !== location.origin || e.source !== op || !e.data || e.data.type !== 'sp-chords') return;
@@ -5837,7 +5837,7 @@ hist.last = histSnap();
 </script>
 <script>if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!/claude\.ai|claudeusercontent/.test(location.host)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
 <style>
-/* v1.0.55 student mode */
+/* v1.0.56 student mode */
 body.stu #editorPanel,body.stu [data-tab="editor"],body.stu #cardActions,body.stu #quickAddInput,body.stu #quickAddBtn,body.stu #clearSheetBtn,
 body.stu #exportStudentBtn,body.stu #libraryBtn,body.stu [data-sheet-act],body.stu [data-tr-open],body.stu #chNewBtn,body.stu #chPalBtn,
 body.stu #chSongsBtn,body.stu #chSetBtn,body.stu #chartKb,body.stu #chToSheet,body.stu #emptyState,body.stu #edExportBtn{display:none!important}
