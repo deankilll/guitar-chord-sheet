@@ -1,7 +1,7 @@
-// Chord sheet service worker — v1.0.53
+// Chord sheet service worker — v1.0.55
 // The app page is fetched from the network first, so a new version on GitHub Pages shows up the next time the app is opened online.
 // Without a connection, everything (page, icons, fonts) comes from the cache, so the app works offline.
-const VERSION = 'gcs-v1.0.53';
+const VERSION = 'gcs-v1.0.55';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/icon.svg'];
 
 self.addEventListener('install', e => {
