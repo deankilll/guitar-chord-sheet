@@ -2228,7 +2228,7 @@
 </div>
 
 <footer class="no-print text-center text-xs text-stone-400 dark:text-stone-500 pt-2 pb-28 md:pb-6" dir="rtl">
-  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.56</span>
+  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.57</span>
 </footer>
 
 <!-- ============ CARD ACTION BAR ============ -->
@@ -5781,7 +5781,7 @@ $('#trSheet').addEventListener('click', e => {
   if (b && !b.disabled) trChange(b.dataset.tr, +b.dataset.d || 0);
 });
 
-/* ---------- v1.0.56: student mode (?student=1, opened from the student page) ----------
+/* ---------- v1.0.56 (v1.0.57: ?lang= from the student page): student mode (?student=1, opened from the student page) ----------
    The student sees the chord sheet and the chart and can export them. Nothing can be edited, and nothing is
    written to this device's saved work. #from-student: the student page sends a song file made by this app
    (PDF / PNG / JPG / JSON) or a list of chord names, with the view to open and the capo. */
@@ -5797,6 +5797,7 @@ function stuShow(m) {
 if (STUDENT) {
   document.body.classList.add('stu');
   save = () => {};
+  { const q = new URLSearchParams(location.search).get('lang'); if (q === 'he' || q === 'en') state.lang = q; }   // v1.0.57: the student page sets the language (applyLang runs at init)
   const tabTo = setTab; setTab = tab => tabTo(tab === 'editor' ? 'sheet' : tab);
   const no = () => {};
   deleteSheetChord = no; quickAdd = no; newSheet = no; newPage = no; saveToLib = no; openTr = no; openVoicing = no; openText = no; ctxMenu = no;
