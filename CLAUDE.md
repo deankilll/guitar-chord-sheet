@@ -40,6 +40,13 @@
 - כפתורים בגובה מינימלי 44px במובייל; כותרות ממורכזות.
 - לא משנים קוד שלא קשור לבקשה; שינויים ממוקדים ולא כתיבה מחדש.
 
+## Testing
+- Run the tests for what you changed, once. Run the full suite once at the end.
+- Don't benchmark, compare old and new, or re-run passing tests unless asked.
+- Do what was asked. If you notice other work worth doing, list it at the end and leave it alone.
+- For a bug that's hard to reproduce, or a risky change like a migration, check as much as needed.
+- The 390px and 1280px checks (rule 6) still apply.
+
 ## פורמט commit
 - שורה ראשונה: `vX.Y.Z: <תיאור קצר באנגלית>` (למשל `v1.0.57: fix barre rendering on 5th fret`).
 - commit אחד לעדכון, הכולל: שינוי הקוד, העלאת גרסה (`index.html`, `sw.js`) וההעתק ב-`versions/`.
