@@ -2228,7 +2228,7 @@
 </div>
 
 <footer class="no-print text-center text-xs text-stone-400 dark:text-stone-500 pt-2 pb-28 md:pb-6" dir="rtl">
-  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.58</span>
+  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.59</span>
 </footer>
 
 <!-- ============ CARD ACTION BAR ============ -->
@@ -3660,7 +3660,7 @@ function loadSheet(d, id) {
     state.chart.sections.forEach(sec => { sec.bars = (Array.isArray(sec.bars) ? sec.bars : []).map(b => ({ ...b, c: b && Array.isArray(b.c) ? b.c.filter(isObj) : [] })); });
     csel = null; msel = null; palOpen = false;
     fitAll();
-  } else if (!d.keepChart) { state.chart = newChart(); csel = null; msel = null; palOpen = false; }   // v1.0.58: a page without a chart must not get the last song's chart and capo
+  } else { state.chart = newChart(); csel = null; msel = null; palOpen = false; }   // v1.0.58: a page without a chart must not get the last song's chart and capo
   renderAll(); if (state.tab === 'chart') renderChart(); save();
 }
 function saveToLib(asNew) {
@@ -3714,25 +3714,16 @@ function newPage() {
   const busy = state.chords.length || songChords().length;
   if (busy && Date.now() - pageArm > 3000) { pageArm = Date.now(); toast(t('confirmNew')); return; }
   pageArm = 0;
-  loadSheet({ title: '', subtitle: '', cols: 3, chords: [], chart: { ...newChart() } }, null);
+  const { style, pro } = state.chart;
+  loadSheet({ title: '', subtitle: '', cols: 3, chords: [], chart: { ...newChart(), style, pro } }, null);
   closeLib(); renderChart(); toast(t('newSheetDone'));
-}
-let newArm = 0;
-function newSheet() {
-  if (state.chords.length && Date.now() - newArm > 3000) { newArm = Date.now(); toast(t('confirmNew')); return; }
-  newArm = 0;
-  const { style, pro } = state.chart, keepChart = songChords().length > 0;      // an empty chart: the old title, capo and transposition go too
-  loadSheet({ title: '', subtitle: '', cols: 3, chords: [], keepChart }, null);
-  if (!keepChart) Object.assign(state.chart, { style, pro });
-  toast(t('newSheetDone'));
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-sheet-act]');
   if (!b) return;
   const a = b.dataset.sheetAct;
   if (a === 'save') saveToLib(false);
-  else if (a === 'new') newSheet();
-  else if (a === 'newPage') newPage();
+  else if (a === 'new' || a === 'newPage') newPage();      // v1.0.59: one "new sheet" everywhere: sheet and chart
 });
 $('#libList').addEventListener('click', e => {
   const o = e.target.closest('[data-lib-open]');
@@ -3748,8 +3739,10 @@ $('#libList').addEventListener('click', e => {
   }
 });
 /* ---------- Tabs (mobile) ---------- */
+const TAB_KEY = LS_KEY + '-tab';                                   // v1.0.59: a refresh comes back to the same tab
 function setTab(tab) {
   state.tab = tab;
+  if (!STUDENT) try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* storage unavailable */ }
   if (tab === 'editor') state.selectedId = null;
   $('#editorPanel').classList.toggle('active', tab === 'editor');
   $('#sheetPanel').classList.toggle('active', tab === 'sheet');
@@ -5448,9 +5441,13 @@ let chNewArm = 0;
 $('#chNewBtn').addEventListener('click', () => {
   const used = songChords().length || state.chart.title;
   if (used && Date.now() - chNewArm > 3000) { chNewArm = Date.now(); toast(t('confirmNew')); return; }
-  const style = state.chart.style, pro = state.chart.pro;
+  const { style, pro, title, artist } = state.chart;
+  if (songChords().length) {                                      // v1.0.59: a new song: "save" makes a new page and leaves the saved one as it was
+    hist.doc = hist.ids.push(null) - 1; state.sheetId = null;
+    twinTitle(state, 'title', title, ''); twinTitle(state, 'subtitle', artist, '');
+  }
   state.chart = { ...newChart(), style, pro };
-  csel = null; msel = null; save(); renderChart(); toast(t('newChartDone'));
+  csel = null; msel = null; save(); renderAll(); renderChart(); toast(t('newChartDone'));
 });
 /* chart → chord sheet: add the chart's chords to the Chord Sheet page (existing ones are kept as they are) */
 function syncTitles() {
@@ -5685,9 +5682,15 @@ const keyAcc = (pc, minor) => {
   const names = (sharp ? SHARP_NAMES : FLAT_NAMES).slice(), lead = minor ? (pc + 11) % 12 : -1;
   if (!minor && pc === 6) names[5] = 'E#';                                  // F# major has E#
   if (minor && pc === 3) names[11] = 'Cb';                                  // Eb minor has Cb
-  return { names, dia: (minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map(i => (pc + i) % 12), lead, leadName: { 0: 'B#', 1: 'C#', 5: 'E#', 6: 'F#' }[lead] || SHARP_NAMES[lead] };
+  /* v1.0.59: chords borrowed from the parallel minor (♭VI, ♭III, ♭II of the major key) are flat in sharp keys too: Bb in D, Eb in G */
+  const flat = sharp ? [1, 3, 8].map(i => (pc + (minor ? 3 : 0) + i) % 12).filter(p => [3, 8, 10].includes(p)) : [];
+  return { names, flat, minor, dia: (minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map(i => (pc + i) % 12), lead, leadName: { 0: 'B#', 1: 'C#', 5: 'E#', 6: 'F#' }[lead] || SHARP_NAMES[lead] };
 };
-const keyRoot = (pc, suffix, k) => (pc === k.lead && /^dim|^m7b5/.test(suffix) ? k.leadName : k.names[pc]);      // C#dim in D minor
+const keyRoot = (pc, suffix, k) => {
+  const dim = /^dim|^m7b5/.test(suffix), mi = /^m(?!aj)/.test(suffix);
+  if (dim) return pc === k.lead ? k.leadName : k.names[pc];                 // C#dim in D minor; passing dims go up: D#dim in D
+  return k.flat.includes(pc) && !(mi && (k.minor || pc === 8)) ? FLAT_NAMES[pc] : k.names[pc];      // G#m, never Abm
+};
 /* a bass note: the key's own spelling when it belongs to the key, else as a note of the chord (A/C# in D minor) */
 const keyBass = (pc, rootPc, root, k) => (k.dia.includes(pc) ? k.names[pc] : pc === k.lead && (pc - rootPc + 12) % 12 === 4 ? k.leadName : spellIn(pc, root));
 function xposeName(name, sft, acc) {
@@ -5871,7 +5874,7 @@ if (STUDENT) {
   { const q = new URLSearchParams(location.search).get('lang'); if (q === 'he' || q === 'en') state.lang = q; }   // v1.0.57: the student page sets the language (applyLang runs at init)
   const tabTo = setTab; setTab = tab => tabTo(tab === 'editor' ? 'sheet' : tab);
   const no = () => {};
-  deleteSheetChord = no; quickAdd = no; newSheet = no; newPage = no; saveToLib = no; openTr = no; openVoicing = no; openText = no; ctxMenu = no;
+  deleteSheetChord = no; quickAdd = no; newPage = no; saveToLib = no; openTr = no; openVoicing = no; openText = no; ctxMenu = no;
   state.title = ''; state.subtitle = ''; state.chords = []; state.chart = newChart(); state.sheetId = null; state.editingId = null;
   document.addEventListener('dragstart', e => e.preventDefault(), true);
   ['#titleInput', '#subtitleInput'].forEach(q => { const el = $(q); if (el) { el.readOnly = true; el.tabIndex = -1; } });
@@ -5902,13 +5905,18 @@ if (EXPORT_Q.has('export')) { runExport(EXPORT_Q); return; }   // export mode: n
 /* ---------- Init ---------- */
 setAcc(state.acc);
 applyDark();
-setTab('editor');
+{ let tab = null; try { tab = localStorage.getItem(TAB_KEY); } catch (e) { /* storage unavailable */ } setTab(!STUDENT && ['sheet', 'chart'].includes(tab) ? tab : 'editor'); }
 applyLang();
 hist.last = histSnap();
 })();
 </script>
 <script>if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&!/claude\.ai|claudeusercontent/.test(location.host)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
 <style>
+/* v1.0.59: the English title fits on a phone (two lines), and "Transparent" fits its button */
+@media (max-width:639px){html[lang=en] header h1{white-space:normal;text-wrap:balance;font-size:14px;line-height:1.15}}
+.exp-theme{grid-template-columns:repeat(3,1fr)}
+.exp-theme button{padding-inline:3px}
+
 /* v1.0.56 student mode */
 body.stu #editorPanel,body.stu [data-tab="editor"],body.stu #cardActions,body.stu #quickAddInput,body.stu #quickAddBtn,body.stu #clearSheetBtn,
 body.stu #exportStudentBtn,body.stu #libraryBtn,body.stu [data-sheet-act],body.stu [data-tr-open],body.stu #chNewBtn,body.stu #chPalBtn,

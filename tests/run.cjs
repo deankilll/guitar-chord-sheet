@@ -40,6 +40,15 @@ test('transpose: a song is spelled the same whatever key it was written in, also
     eq([...all], [want]);
   }
 });
+test('transpose: borrowed chords are flat in sharp keys too, passing dims stay sharp, G#m stays G#m', async h => {
+  const go = async (list, n) => { await h.seed({ chart: T.chart(list) }); await h.tab('chart'); await h.p.click('#chartPanel [data-tr-open]'); for (let i = 0; i < n; i++) await h.p.click('[data-tr=tr][data-d="1"]'); return h.names(await h.ls()).join(' '); };
+  const major = ['C', 'Ab', 'Bb', 'Eb', 'Db', 'Ab/C', 'F', 'G7', 'C'];
+  eq(await go(major, 2), 'D Bb C F Eb Bb/D G A7 D'); eq(await go(major, 7), 'G Eb F Bb Ab Eb/G C D7 G');
+  eq(await go(major, 9), 'A F G C Bb F/A D E7 A'); eq(await go(major, 4), 'E C D G F C/E A B7 E');
+  eq(await go(['C', 'C#dim', 'Dm', 'F#dim', 'G7', 'C'], 2), 'D D#dim Em G#dim A7 D');
+  eq(await go(['Am', 'C#m', 'F', 'E7', 'Am'], 7), 'Em G#m C B7 Em');
+  eq(await go(['Am', 'Ab', 'G', 'E7', 'Am'], 2), 'Bm Bb A F#7 Bm');
+});
 test('transpose: the chord sheet is spelled like the chart, and comes back to the original shape', async h => {
   await h.seed({ chords: [C('Dm', [-1, -1, 0, 2, 3, 1]), C('A/C#', [-1, 4, 2, 2, 2, 0]), C('Bb', [-1, 1, 3, 3, 3, 1])] }); await h.tab('sheet');
   await h.p.click('#sheetPanel [data-tr-open]'); await h.p.click('[data-tr=tr][data-d="1"]');
@@ -99,10 +108,39 @@ test('new sheet with an empty chart starts without the old title, capo and trans
   await h.p.fill('#quickAddInput', 'C'); await h.p.click('#quickAddBtn'); await h.p.click('#sheetPanel [data-sheet-act=save]'); const st = await h.ls();
   eq([await h.p.locator('#capoLine').textContent(), await h.p.inputValue('#titleInput'), st.chart.trS || 0, st.chart.style], ['', '', 0, 'jazz']);
 });
-test('new sheet keeps a chart that has chords', async h => {
-  await h.seed({ title: 'Old', chords: [AM], chart: T.chart(['Am', 'G']) }); await h.tab('sheet');
-  for (let i = 0; i < 2; i++) await h.p.click('#sheetPanel [data-sheet-act=new]');
-  eq(h.names(await h.ls()), ['Am', 'G']);
+test('new sheet clears the sheet and the chart, from both buttons; one undo brings them back', async h => {
+  for (const act of ['new', 'newPage']) {
+    await h.seed({ title: 'Old', chords: [AM], chart: T.chart(['Am', 'G'], { title: 'Old', capo: 2, style: 'modern' }) }); await h.tab('sheet');
+    const btn = act === 'new' ? '#sheetPanel [data-sheet-act=new]' : '#libModal [data-sheet-act=newPage]'; if (act === 'newPage') await h.p.click('#libraryBtn');
+    await h.p.click(btn); eq(h.names(await h.ls()), ['Am', 'G']);                    // the first tap only asks
+    await h.p.click(btn); let st = await h.ls(); eq([st.title, st.chart.title, st.chords.length, h.names(st), st.chart.capo || 0, st.chart.style], ['', '', 0, [], 0, 'modern']);
+    await h.p.keyboard.press('Control+z'); st = await h.ls(); eq([st.title, st.chords.length, h.names(st)], ['Old', 1, ['Am', 'G']]);
+  }
+});
+test('a new chart does not overwrite the saved page; undo connects it again', async h => {
+  const saved = { title: 'Old', subtitle: 'X', cols: 3, chords: [AM], chart: T.chart(['Am', 'G'], { title: 'Old', artist: 'X' }) };
+  await h.seed({ ...saved, sheetId: 'p1' }, [{ id: 'p1', ...saved, updated: 1 }]); await h.tab('chart');
+  for (let i = 0; i < 2; i++) await h.p.click('#chNewBtn');
+  let st = await h.ls(); eq([st.sheetId, st.title, st.subtitle, st.chords.length], [null, '', '', 1]);
+  await h.p.keyboard.press('Control+z'); st = await h.ls(); eq([st.sheetId, st.title, h.names(st)], ['p1', 'Old', ['Am', 'G']]);
+  for (let i = 0; i < 2; i++) await h.p.click('#chNewBtn');
+  await h.p.evaluate(() => document.querySelector('#chartPanel [data-sheet-act=save], [data-sheet-act=save]').click());
+  const lib = await h.lib(); eq(lib.length, 2); eq(h.names(lib.find(x => x.id === 'p1')), ['Am', 'G']);
+  await h.seed({ title: 'Only sheet', chords: [AM], chart: T.chart([''], { title: 'Only sheet' }), sheetId: 'p1' }, [{ id: 'p1', ...saved, updated: 1 }]); await h.tab('chart');
+  for (let i = 0; i < 2; i++) await h.p.click('#chNewBtn');
+  st = await h.ls(); eq([st.sheetId, st.title], ['p1', 'Only sheet']);                 // an empty chart had nothing to lose
+});
+test('a refresh comes back to the same tab; the student page is not affected', async h => {
+  for (const tab of ['chart', 'sheet', 'editor']) {
+    await h.seed({ chords: [AM], chart: T.chart(['Am', 'G']) }); if (await h.p.isVisible(`[data-tab=${tab}]`)) await h.p.click(`[data-tab=${tab}]`); else await h.tab(tab);
+    await h.p.reload(); eq(await h.p.isVisible('#chartView svg'), tab === 'chart'); eq(await h.p.isVisible(`#${tab}Panel`), true);
+  }
+  await h.tab('chart'); await h.p.goto(h.url + '?student=1'); eq([await h.p.isVisible('#sheetPanel'), await h.p.isVisible('#chartPanel')], [true, false]);
+});
+test('English title and the export background buttons are not cut', async h => {
+  await h.seed({ lang: 'en', chords: [AM] }); await h.tab('sheet');
+  eq(await h.p.evaluate(() => { document.querySelectorAll('.exp-theme').forEach(b => { for (let x = b; x; x = x.parentElement) x.classList.remove('hidden'); }); return ['header h1', '.exp-theme button'].flatMap(q => [...document.querySelectorAll(q)]).filter(x => x.scrollWidth > x.clientWidth || x.scrollHeight > x.clientHeight + 1).map(x => x.textContent.trim()); }), []);
+  eq(await h.p.evaluate(() => document.querySelector('header h1').parentElement.getBoundingClientRect().height <= 56), true);
 });
 test('a deleted title stays deleted after saving', async h => {
   await h.seed({ title: 'A', subtitle: 'B', chords: [CMAJ], chart: T.chart(['C'], { title: 'A', artist: 'B' }) }); await h.tab('sheet');
