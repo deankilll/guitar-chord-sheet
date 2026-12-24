@@ -1,7 +1,7 @@
-// Chord sheet service worker — v1.0.57
+// Chord sheet service worker — v1.0.58
 // The app page is fetched from the network first, so a new version on GitHub Pages shows up the next time the app is opened online.
 // Without a connection, everything (page, icons, fonts) comes from the cache, so the app works offline.
-const VERSION = 'gcs-v1.0.57';
+const VERSION = 'gcs-v1.0.58';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/icon.svg'];
 
 self.addEventListener('install', e => {
@@ -17,10 +17,12 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // the app page: network first, cache as fallback (offline)
-  if (req.mode === 'navigate' || (url.origin === location.origin && url.pathname.endsWith('/index.html'))) {
+  // the app page: network first, cache as fallback (offline). Only the app page itself is kept as the offline copy:
+  // not an error page, and not another page opened under the same address (versions/…)
+  const scope = new URL(self.registration.scope).pathname, isApp = url.origin === location.origin && (url.pathname === scope || url.pathname === scope + 'index.html');
+  if (isApp) {
     e.respondWith(
-      fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return res; })
+      fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); } return res; })
         .catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
     );
     return;

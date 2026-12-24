@@ -2115,9 +2115,9 @@
     <div id="sheet" class="sheet mx-auto max-w-[820px] bg-white dark:bg-stone-900 px-[6%] py-[7%] md:px-14 md:py-14">
       <input id="titleInput" dir="auto" type="text" class="no-print sheet-input w-full text-center bg-transparent title-font font-bold text-3xl md:text-5xl py-1 placeholder:text-stone-300 dark:placeholder:text-stone-600" data-i18n-ph="titlePh">
       <input id="subtitleInput" dir="auto" type="text" class="no-print sheet-input w-full text-center bg-transparent text-base md:text-xl text-stone-600 dark:text-stone-400 mt-1 py-1 placeholder:text-stone-300 dark:placeholder:text-stone-600" data-i18n-ph="subPh">
-      <div id="capoLine" class="text-center text-sm font-semibold text-stone-500 dark:text-stone-400 mt-1" style="display:none"></div>
       <h1 id="printTitle" dir="auto" class="print-only text-center title-font font-bold text-4xl"></h1>
       <p id="printSub" dir="auto" class="print-only text-center text-lg mt-1"></p>
+      <div id="capoLine" class="text-center text-sm font-semibold text-stone-500 dark:text-stone-400 mt-1" style="display:none"></div>
       <div id="grid" class="grid gap-x-[4%] gap-y-6 mt-8 md:mt-10"></div>
       <div id="emptyState" class="no-print hidden text-center text-stone-400 dark:text-stone-500 py-16 px-6 border-2 border-dashed border-stone-200 dark:border-stone-700 rounded-2xl mt-8">
         <svg viewBox="0 0 24 24" class="w-10 h-10 mx-auto mb-3" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9.7 3v18M14.3 3v18M5 8h14M5 13h14"/></svg>
@@ -2228,7 +2228,7 @@
 </div>
 
 <footer class="no-print text-center text-xs text-stone-400 dark:text-stone-500 pt-2 pb-28 md:pb-6" dir="rtl">
-  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.57</span>
+  נוצר על ידי דין קילשטיין · <span dir="ltr">v1.0.58</span>
 </footer>
 
 <!-- ============ CARD ACTION BAR ============ -->
@@ -2648,15 +2648,21 @@ function soundingOf(c) {
 }
 /* Spell a note by its interval from the chord root (D/F#, A/Bb, Gsus4/Ab, Ab/Eb) */
 const LETTERS = 'CDEFGAB', LETTER_PC = [0, 2, 4, 5, 7, 9, 11], IV_DEGREE = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
-function spellIn(pc, rootName) {
+function spellIn(pc, rootName, deg) {
   const rl = rootName[0], rpc = (NOTE_PC[rl] + accVal(rootName[1] || '') + 12) % 12;
   const iv = ((pc - rpc) % 12 + 12) % 12;
-  const li = (LETTERS.indexOf(rl) + IV_DEGREE[iv]) % 7;
+  const li = (LETTERS.indexOf(rl) + (deg ?? IV_DEGREE[iv])) % 7;
   let diff = ((pc - LETTER_PC[li]) % 12 + 12) % 12;
   if (diff > 6) diff -= 12;
   const nm = diff === 0 ? LETTERS[li] : diff === 1 ? LETTERS[li] + '#' : diff === -1 ? LETTERS[li] + 'b' : null;
   if (!nm || ['Cb', 'Fb', 'E#', 'B#'].includes(nm)) return SHARP_NAMES[pc].length === 1 ? SHARP_NAMES[pc] : pcName(pc);
   return nm;
+}
+/* v1.0.58: the notes of a chord, spelled from its root (D: D F# A, not Gb); ♯5, ♯9 and ♯11 keep their own letter */
+function noteIn(pc, p) {
+  const iv = (pc - p.rootPc + 12) % 12, s = p.suffix;
+  const deg = iv === 8 && /aug|#5/.test(s) ? 4 : iv === 3 && /#9/.test(s) ? 1 : iv === 6 && /#11/.test(s) ? 3 : undefined;
+  return iv === 0 ? p.rootName : spellIn(pc, p.rootName, deg);
 }
 function sameSet(arr, set) {
   const a = new Set(arr);
@@ -3075,8 +3081,8 @@ try {
 
 let saveTimer = null, badgeTimer = null;
 /* undo history: a snapshot of the content after every change (Cmd/Ctrl+Z) */
-const hist = { undo: [], redo: [], last: null, mute: false };
-const histSnap = () => JSON.stringify({ chart: { ...state.chart, sheet: [] }, chords: state.chords, title: state.title, subtitle: state.subtitle, cols: state.cols, editor: state.editor });
+const hist = { undo: [], redo: [], last: null, mute: false, doc: 0, ids: [state.sheetId] };   // doc: which opened song; ids[doc]: its saved page (v1.0.58)
+const histSnap = () => JSON.stringify({ doc: hist.doc, chart: { ...state.chart, sheet: [] }, chords: state.chords, title: state.title, subtitle: state.subtitle, cols: state.cols, editor: state.editor });
 function save() {
   if (!hist.mute && state.chart) {
     const snap = histSnap();
@@ -3084,17 +3090,22 @@ function save() {
     hist.last = snap;
   }
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      const { lang, dark, root, fingers, acc, title, subtitle, cols, chords, editor, editingId, sheetId, expTheme, actionsUI, chart, expChart } = state;
-      localStorage.setItem(LS_KEY, JSON.stringify({ lang, dark, root, fingers, acc, title, subtitle, cols, chords, editor, editingId, sheetId, expTheme, actionsUI, chart, expChart }));
-      const b = $('#savedBadge');
-      b.style.opacity = 1;
-      clearTimeout(badgeTimer);
-      badgeTimer = setTimeout(() => (b.style.opacity = 0), 1400);
-    } catch (e) { /* storage unavailable */ }
-  }, 250);
+  saveTimer = setTimeout(writeState, 250);
 }
+function writeState() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try {
+    const { lang, dark, root, fingers, acc, title, subtitle, cols, chords, editor, editingId, sheetId, expTheme, actionsUI, chart, expChart } = state;
+    localStorage.setItem(LS_KEY, JSON.stringify({ lang, dark, root, fingers, acc, title, subtitle, cols, chords, editor, editingId, sheetId, expTheme, actionsUI, chart, expChart }));
+    const b = $('#savedBadge');
+    b.style.opacity = 1;
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => (b.style.opacity = 0), 1400);
+  } catch (e) { /* storage unavailable */ }
+}
+/* v1.0.58: a refresh right after a change must not lose it */
+addEventListener('pagehide', () => { if (saveTimer) writeState(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) writeState(); });
 
 /* ---------- Helpers ---------- */
 const edChord = () => ({ name: state.editor.name, base: state.editor.base, frets: state.editor.frets, barFrets: state.editor.barFrets || [], noBarre: !!state.editor.noBarre });
@@ -3121,6 +3132,7 @@ function applyLang() {
   $('#langBtn').innerHTML = `<span class="${he ? 'opacity-40' : ''}">EN</span> <span class="opacity-40">/</span> <span class="${he ? '' : 'opacity-40'}">עב</span>`;
   document.title = he ? 'מחולל דפי אקורדים · Guitar Chord Sheet Generator' : 'Guitar Chord Sheet Generator';
   renderAll();
+  if (state.tab === 'chart') renderChart();
 }
 function applyDark() { document.documentElement.classList.toggle('dark', !!state.dark); }
 $('#darkBtn').addEventListener('click', () => { state.dark = !state.dark; applyDark(); save(); });
@@ -3145,7 +3157,7 @@ document.addEventListener('click', e => {
   state.acc = state.acc === 'b' ? '#' : 'b';
   setAcc(state.acc);
   state.editor.name = respell(state.editor.name);
-  state.chords.forEach(c => (c.name = respell(c.name)));
+  respellSong();
   altCache = { name: null, list: [] }; triCache = { name: null, data: null };
   renderAll(); save();
 });
@@ -3175,6 +3187,9 @@ function renderEditor() {
     $('#detectLabel').textContent = det.notes.length ? t('noMatch') : '';
     chips.innerHTML = '';
   }
+  const own = parseChord(ed.name), snd = soundingOf(edChord()).map(x => x.pc);      // v1.0.58: notes spelled by the chord
+  const np = own && snd.every(x => x === own.bassPc || own.intervals.some(i => (own.rootPc + i) % 12 === x)) ? own : parseChord(det.names[0]);
+  if (np) det.notes = snd.map(x => noteIn(x, np));
   $('#notesRow').innerHTML = det.notes.length ? `${t('notes')} <span dir="ltr" class="font-semibold text-stone-700 dark:text-stone-300">${det.notes.join(' · ')}</span>` : '';
 
   const editing = !!state.editingId;
@@ -3437,7 +3452,7 @@ $('#cancelEditBtn').addEventListener('click', () => { state.editingId = null; re
 
 /* ---------- Sheet ---------- */
 function renderSheet() {
-  const grid = $('#grid');
+  const grid = $('#grid'), typing = document.activeElement && document.activeElement.id === 'quickAddInput';
   grid.style.gridTemplateColumns = `repeat(${state.cols}, minmax(0, 1fr))`;
   grid.innerHTML = state.chords.map(c => {
     const sel = c.id === state.selectedId, ed = c.id === state.editingId;
@@ -3449,6 +3464,7 @@ function renderSheet() {
              class="w-full min-w-0 h-10 px-0.5 text-center text-sm rounded-lg border-2 border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 chord-font font-bold outline-none focus:border-stone-900 dark:focus:border-stone-300">
       <button id="quickAddBtn" type="button" aria-label="${t('quickAdd')}" title="${t('quickAdd')}" class="w-full h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white grid place-items-center"><svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>`;
+  if (typing) { const q = $('#quickAddInput'); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); }
   $('#emptyState').classList.toggle('hidden', state.chords.length > 0);
   $('#countBadge').textContent = state.chords.length;
   $$('#colsSeg [data-cols]').forEach(b => {
@@ -3595,8 +3611,10 @@ $('#colsSeg').addEventListener('click', e => {
   state.cols = +b.dataset.cols;
   renderSheet(); save();
 });
-$('#titleInput').addEventListener('input', e => { state.title = e.target.value; renderSheet(); save(); });
-$('#subtitleInput').addEventListener('input', e => { state.subtitle = e.target.value; renderSheet(); save(); });
+$('#titleInput').addEventListener('input', e => { twinTitle(state.chart, 'title', state.title, e.target.value); state.title = e.target.value; renderSheet(); save(); });
+$('#subtitleInput').addEventListener('input', e => { twinTitle(state.chart, 'artist', state.subtitle, e.target.value); state.subtitle = e.target.value; renderSheet(); save(); });
+/* v1.0.58: the sheet and the chart share the song's title and artist: once equal, editing or deleting one follows in the other */
+function twinTitle(o, key, old, now) { if ((old || '').trim() && (o[key] || '').trim() === old.trim()) o[key] = now; }
 let clearArmed = 0;
 $('#clearSheetBtn').addEventListener('click', () => {
   if (!state.chords.length) return;
@@ -3626,20 +3644,23 @@ grid.addEventListener('keydown', e => { if (e.target.id === 'quickAddInput' && e
 grid.addEventListener('click', e => { if (e.target.closest('#quickAddBtn')) quickAdd(); });
 
 /* ---------- Saved sheets (local library) ---------- */
+const isObj = x => !!x && typeof x === 'object';
 const LIB_KEY = 'guitar-chord-sheet-library-v1';
 const libLoad = () => { try { const a = JSON.parse(localStorage.getItem(LIB_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const libStore = a => { try { localStorage.setItem(LIB_KEY, JSON.stringify(a)); return true; } catch (e) { toast(t('exportFail')); return false; } };
 const sheetData = () => ({ title: state.title, subtitle: state.subtitle, cols: state.cols, chords: state.chords.map(c => ({ name: c.name, base: c.base, frets: c.frets.slice(), barFrets: (c.barFrets || []).slice(), noBarre: !!c.noBarre, ...(c.src ? { src: c.src, gen: c.gen } : {}) })), chart: JSON.parse(JSON.stringify({ ...state.chart, sheet: [] })) });
 function loadSheet(d, id) {
-  state.title = d.title || ''; state.subtitle = d.subtitle || ''; state.cols = [2, 3, 4, 5].includes(d.cols) ? d.cols : 3;
+  state.title = String(d.title || ''); state.subtitle = String(d.subtitle || ''); state.cols = [2, 3, 4, 5].includes(d.cols) ? d.cols : 3;
   state.chords = (Array.isArray(d.chords) ? d.chords : []).map(c => ({ id: uid(), name: String(c.name || ''), base: Math.max(1, Math.min(15, +c.base || 1)), frets: fixFrets(c.frets), barFrets: Array.isArray(c.barFrets) ? c.barFrets.filter(Number.isFinite) : [], noBarre: !!c.noBarre, ...(c.src ? { src: c.src, gen: c.gen } : {}) }));
   state.sheetId = id || null; state.editingId = null; state.selectedId = null;
+  hist.doc = hist.ids.push(state.sheetId) - 1;
   if (d.chart && Array.isArray(d.chart.sections) && d.chart.sections.length) {   // a song: its chart comes with it
     state.chart = { ...newChart(), ...d.chart, sheet: [] };
-    state.chart.sections.forEach(sec => { sec.bars = (Array.isArray(sec.bars) ? sec.bars : []).map(b => ({ ...b, c: Array.isArray(b.c) ? b.c : [] })); });
+    ['title', 'artist', 'info'].forEach(k => { state.chart[k] = String(state.chart[k] || ''); });
+    state.chart.sections.forEach(sec => { sec.bars = (Array.isArray(sec.bars) ? sec.bars : []).map(b => ({ ...b, c: b && Array.isArray(b.c) ? b.c.filter(isObj) : [] })); });
     csel = null; msel = null; palOpen = false;
     fitAll();
-  }
+  } else if (!d.keepChart) { state.chart = newChart(); csel = null; msel = null; palOpen = false; }   // v1.0.58: a page without a chart must not get the last song's chart and capo
   renderAll(); if (state.tab === 'chart') renderChart(); save();
 }
 function saveToLib(asNew) {
@@ -3649,7 +3670,7 @@ function saveToLib(asNew) {
   const nowTitle = (state.title || state.chart.title || '').trim();
   if (e && (e.title || (e.chart && e.chart.title) || '').trim() !== nowTitle) e = null;   // another name → saved as a new page
   if (e) Object.assign(e, sheetData(), { updated: now });
-  else { e = { id: uid(), ...sheetData(), updated: now }; lib.unshift(e); state.sheetId = e.id; }
+  else { e = { id: uid(), ...sheetData(), updated: now }; lib.unshift(e); state.sheetId = hist.ids[hist.doc] = e.id; }
   lib.sort((a, b) => b.updated - a.updated);
   if (libStore(lib)) { save(); renderAll(); if (state.tab === 'chart') renderChart(); toast(t('savedSheet')); renderLib(); }
 }
@@ -3700,7 +3721,9 @@ let newArm = 0;
 function newSheet() {
   if (state.chords.length && Date.now() - newArm > 3000) { newArm = Date.now(); toast(t('confirmNew')); return; }
   newArm = 0;
-  loadSheet({ title: '', subtitle: '', cols: 3, chords: [] }, null);
+  const { style, pro } = state.chart, keepChart = songChords().length > 0;      // an empty chart: the old title, capo and transposition go too
+  loadSheet({ title: '', subtitle: '', cols: 3, chords: [], keepChart }, null);
+  if (!keepChart) Object.assign(state.chart, { style, pro });
   toast(t('newSheetDone'));
 }
 document.addEventListener('click', e => {
@@ -3737,7 +3760,7 @@ function setTab(tab) {
     b.className = `h-11 px-4 rounded-full text-sm font-bold transition ${on ? 'bg-white dark:bg-stone-950 shadow' : 'text-stone-500 dark:text-stone-400'}`;
   });
   if (tab === 'chart') renderChart();
-  else { csel = null; palOpen = false; $('#chartKb').classList.add('hidden'); $('#chPalette').classList.add('hidden'); $('#chartPanel').style.paddingBottom = ''; }
+  else { csel = null; msel = null; palOpen = false; $('#chartKb').classList.add('hidden'); $('#chPalette').classList.add('hidden'); $('#chartPanel').style.paddingBottom = ''; }
   $$('.tabbtn').forEach(b => {
     const on = b.dataset.tab === tab;
     b.classList.toggle('text-blue-600', on);
@@ -3864,7 +3887,8 @@ async function readSongFile(f) {
   for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-const validSong = d => d && typeof d === 'object' && (Array.isArray(d.chords) || (d.chart && Array.isArray(d.chart.sections)));
+const validSong = d => isObj(d) && (Array.isArray(d.chords) || (isObj(d.chart) && Array.isArray(d.chart.sections)))
+  && (Array.isArray(d.chords) ? d.chords : []).every(isObj) && (isObj(d.chart) && Array.isArray(d.chart.sections) ? d.chart.sections : []).every(isObj);
 $('#impFileIn').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
@@ -4206,6 +4230,16 @@ function drawChordName(L, name, x, y, size, st) {
   return cx - x;
 }
 
+/* v1.0.58: a long text shrinks to fit its width, then ends with … ; a text that fits is not touched */
+function fitText(s, size, font, w, max, min) {
+  const nat = textW(s, size, font, w);
+  if (nat <= max) return { s, size, w: nat };
+  const z = size * max / nat;
+  if (z >= min) return { s, size: z, w: max };
+  const end = /[\u0590-\u05FF]/.test(s) ? '…\u200f' : '…';          // in Hebrew the … goes on the left
+  while (s.length > 1 && textW(s + end, min, font, w) > max) s = s.slice(0, -1).trimEnd();
+  return { s: s + end, size: min, w: textW(s + end, min, font, w) };
+}
 /* ---- layout: a list of drawing primitives shared by the screen (SVG) and export (canvas) ---- */
 function chartLayout(ch, scr, sel) {
   const st = { ...(CH_STYLES[ch.style] || CH_STYLES.classic), sym: !!ch.sym, rhy: ch.rhyStyle === 'count' ? 'count' : 'dots' }, pro = !!ch.pro;
@@ -4215,16 +4249,22 @@ function chartLayout(ch, scr, sel) {
   const ph = scr ? (state.lang === 'he' ? 'כותרת' : 'Title') : '';
   const capoNow = trCapoShown(ch), subTxt = [ch.info, capoNow ? `${t('capoN')} ${capoNow}` : ''].filter(Boolean).join(' · ');
   const titleTxt = ch.title || ph;
+  const full = W - 2 * M, tFont = st.titleLeft || st.key === 'classic' ? st.font : UI_FONT, tNat = textW(titleTxt, st.titleLeft ? 21 : 30, tFont, st.titleLeft ? 700 : 800);
+  const aRoom = st.titleLeft ? full - tNat - 12 : (full - tNat) / 2 - 8;                          // what the title leaves for the artist
+  const art = ch.artist ? fitText(ch.artist, st.titleLeft ? 15 : 13, st.titleLeft ? st.font : UI_FONT, 700, Math.max(full * (st.titleLeft ? 0.35 : 0.22), aRoom), 9) : null;
+  const sub = subTxt ? fitText(subTxt, 12.5, UI_FONT, 500, full, 9) : null;
   if (st.titleLeft) {
-    L.push({ t: 'text', x: M, y: y + 22, s: titleTxt, size: 21, font: st.font, w: 700, fill: st.fg, op: ch.title ? 1 : 0.3 });
-    if (ch.artist) L.push({ t: 'text', x: W - M, y: y + 22, s: ch.artist, size: 15, font: st.font, w: 700, fill: st.fg, anchor: 'end' });
-    if (subTxt) { L.push({ t: 'text', x: M, y: y + 40, s: subTxt, size: 12.5, font: UI_FONT, w: 500, fill: st.sub }); y += 16; }
+    const ti = fitText(titleTxt, 21, tFont, 700, art ? full - art.w - 12 : full, 12);
+    L.push({ t: 'text', x: M, y: y + 22, s: ti.s, size: ti.size, font: st.font, w: 700, fill: st.fg, op: ch.title ? 1 : 0.3 });
+    if (art) L.push({ t: 'text', x: W - M, y: y + 22, s: art.s, size: art.size, font: st.font, w: 700, fill: st.fg, anchor: 'end' });
+    if (sub) { L.push({ t: 'text', x: M, y: y + 40, s: sub.s, size: sub.size, font: UI_FONT, w: 500, fill: st.sub }); y += 16; }
     L.push({ t: 'line', x1: M, y1: y + 32, x2: W - M, y2: y + 32, sw: 1.2, stroke: st.sub });
     y += 42;
   } else {
-    L.push({ t: 'text', x: W / 2, y: y + 28, s: titleTxt, size: 30, font: st.key === 'classic' ? st.font : UI_FONT, w: 800, fill: st.fg, anchor: 'middle', op: ch.title ? 1 : 0.3 });
-    if (ch.artist) L.push({ t: 'text', x: W - M, y: y + 26, s: ch.artist, size: 13, font: UI_FONT, w: 700, fill: st.sub, anchor: 'end' });   // artist on the right
-    if (subTxt) L.push({ t: 'text', x: W / 2, y: y + 47, s: subTxt, size: 12.5, font: UI_FONT, w: 500, fill: st.sub, anchor: 'middle' });  // notes as a subtitle
+    const ti = fitText(titleTxt, 30, tFont, 800, art ? full - 2 * (art.w + 8) : full, 13);
+    L.push({ t: 'text', x: W / 2, y: y + 28, s: ti.s, size: ti.size, font: tFont, w: 800, fill: st.fg, anchor: 'middle', op: ch.title ? 1 : 0.3 });
+    if (art) L.push({ t: 'text', x: W - M, y: y + 26, s: art.s, size: art.size, font: UI_FONT, w: 700, fill: st.sub, anchor: 'end' });   // artist on the right
+    if (sub) L.push({ t: 'text', x: W / 2, y: y + 47, s: sub.s, size: sub.size, font: UI_FONT, w: 500, fill: st.sub, anchor: 'middle' });  // notes as a subtitle
     y += subTxt ? 58 : 44;
   }
   if (scr) L.push({ t: 'hit', k: 'head', x: 0, y: 0, w: W, h: y });
@@ -4234,18 +4274,18 @@ function chartLayout(ch, scr, sel) {
   const anyMeter = ch.sections.some(s => s.bars.some(b => b.m && b.m !== '4/4'));
   ch.sections.forEach((sec, si) => {
     y += 10;
-    const name = sec.name || '';
+    const nm = fitText(st.sec === 'color' ? (sec.name || '').toUpperCase() : sec.name || '', st.sec === 'pill' ? 12.5 : 12, UI_FONT, st.sec === 'pill' ? 900 : 800, W - 2 * M - 16, 9), name = nm.s;
     if (!name) y -= 18;
     else if (st.sec === 'box') {
-      const w = textW(name, 12, UI_FONT, 800) + 12;
+      const w = nm.w + 12;
       L.push({ t: 'rect', x: M, y, w, h: 18, stroke: st.fg, sw: 1.6, fill: 'none' });
-      L.push({ t: 'text', x: M + 6, y: y + 13.5, s: name, size: 12, font: UI_FONT, w: 800, fill: st.fg });
+      L.push({ t: 'text', x: M + 6, y: y + 13.5, s: name, size: nm.size, font: UI_FONT, w: 800, fill: st.fg });
     } else if (st.sec === 'pill') {
-      const w = textW(name, 12.5, UI_FONT, 900) + 16;
+      const w = nm.w + 16;
       L.push({ t: 'rect', x: M, y, w, h: 19, r: 5, fill: st.accent });
-      L.push({ t: 'text', x: M + 8, y: y + 14, s: name, size: 12.5, font: UI_FONT, w: 900, fill: '#0c0a09' });
+      L.push({ t: 'text', x: M + 8, y: y + 14, s: name, size: nm.size, font: UI_FONT, w: 900, fill: '#0c0a09' });
     } else {
-      L.push({ t: 'text', x: M + 2, y: y + 14, s: name.toUpperCase(), size: 12, font: UI_FONT, w: 800, fill: st.accent });
+      L.push({ t: 'text', x: M + 2, y: y + 14, s: name, size: nm.size, font: UI_FONT, w: 800, fill: st.accent });
     }
     if (scr && name) L.push({ t: 'hit', k: 'sec', si, x: M - 4, y: y - 4, w: 140, h: 26 });
     y += 24;
@@ -4284,7 +4324,8 @@ function chartLayout(ch, scr, sel) {
         if (scr) L.push({ t: 'hit', k: 'bar', si, bi, x: bx, y: top, w: BW, h: rowH });
         (b.tx || []).forEach(x => {
           const Lm = meterLen(meter), tx = bx + 8 + (b.rs ? 14 : 0) + (x.p / Lm) * (BW - 16 - (b.rs ? 14 : 0));
-          L.push({ t: 'text', x: tx, y: top - 4, s: x.s, size: 12.5, font: UI_FONT, w: 700, fill: st.fg, style: 'italic' });
+          const bt = fitText(x.s, 12.5, UI_FONT, 700, W - 24, 9);                            // near the right edge a long text starts earlier
+          L.push({ t: 'text', x: Math.max(8, Math.min(tx, W - 12 - bt.w)), y: top - 4, s: bt.s, size: bt.size, font: UI_FONT, w: 700, fill: st.fg, style: 'italic' });
         });
       });
       y += rowH + 6;
@@ -4748,6 +4789,8 @@ function slotChord() {
   csel.slot = i;
   return bar.c[i];
 }
+/* v1.0.58: a key that wrote nothing (♯, a suffix, a deleted name) leaves no empty chord on the beat, which would shrink the others */
+function dropEmpty() { const bar = curBar(); if (bar) { pruneBar(bar); csel.slot = chordAt(bar, csel.p || 0); } }
 const pruneBar = bar => { if (bar) bar.c = bar.c.filter((c, i) => i === 0 || c.n); };
 /* where the cursor can stop in a bar: every beat, plus any chord that starts off the beat */
 function beatStops(bar, m) {
@@ -4931,7 +4974,7 @@ $('#chartKb').addEventListener('click', e => {
   if (!b || !csel) return;
   const bar = curBar(), d = b.dataset;
   kb.typed = '';
-  if (d.kclose !== undefined) { kb.mode = ''; kb.rhyPop = false; csel = null; renderChart(); return; }
+  if (d.kclose !== undefined) { kb.mode = ''; kb.rhyPop = false; csel = null; msel = null; renderChart(); return; }
   if (d.kslot !== undefined) { csel.slot = +d.kslot; csel.p = bar.c[csel.slot] ? bar.c[csel.slot].p : 0; kb.bass = false; renderChart(); return; }
   if (d.kpos) { bar.c[csel.slot].p = +d.kpos; save(); renderChart(); return; }
   if (d.kcount) {
@@ -5050,7 +5093,7 @@ $('#chartKb').addEventListener('click', e => {
   } else if (d.kact === 'del') kbDelete();
   else if (d.kact === 'next') return stepNext();
   else if (d.kact === 'prev') return stepPrev();
-  save(); renderChart();
+  dropEmpty(); save(); renderChart();
 });
 function deleteBars(keys) {
   const secs = state.chart.sections;
@@ -5162,15 +5205,15 @@ document.addEventListener('keydown', e => {
   if (k === 'Escape') { csel = null; msel = null; renderChart(); return; }
   if (k === 'Backspace') {
     e.preventDefault();
-    if (kb.typed && !(msel && msel.size > 1)) { kb.typed = kb.typed.slice(0, -1); slotChord().n = kb.typed ? typedToName(kb.typed) : ''; }
+    if (kb.typed && !(msel && msel.size > 1)) { kb.typed = kb.typed.slice(0, -1); slotChord().n = kb.typed ? typedToName(kb.typed) : ''; dropEmpty(); }
     else kbDelete();
     save(); renderChart(); return;
   }
-  if (k.length !== 1) return;
+  if (k.length !== 1 || /[\u0590-\u05FF]/.test(k)) return;        // a Hebrew letter is never part of a chord name (v1.0.58)
   const c = slotChord();
   let buf = kb.typed;
   if (/[A-G]/.test(k) && !buf.endsWith('/')) buf = k;            // a capital letter starts a new chord
-  else if (!buf) { if (/[a-g]/.test(k)) buf = k; else if (c.n) buf = c.n + k; else return; }
+  else if (!buf) { if (/[a-g]/.test(k)) buf = k; else if (c.n) buf = c.n + k; else { dropEmpty(); return; } }
   else buf += k;
   e.preventDefault();
   kb.typed = buf; c.n = typedToName(buf);
@@ -5314,7 +5357,7 @@ function nextBar() {
 
 /* ---- song details / section sheets ---- */
 function openChSheet(kind, si) {
-  csel = null; renderChart();
+  csel = null; msel = null; renderChart();
   const m = $('#chSheet'), body = $('#chSheetBody');
   if (kind === 'others') {
     const names = state.chart.sheet.map(x => x.name), others = state.chords.filter(c => !names.includes(c.name));
@@ -5372,7 +5415,7 @@ $('#chSheetClose').addEventListener('click', closeChSheet);
 $('#chSheet').addEventListener('click', e => { if (e.target.id === 'chSheet') closeChSheet(); });
 $('#chSheet').addEventListener('input', e => {
   const f = e.target.dataset.chf;
-  if (f) { state.chart[f] = e.target.value; save(); renderChart(); }
+  if (f) { if (f !== 'info') twinTitle(state, f === 'title' ? 'title' : 'subtitle', state.chart[f], e.target.value); state.chart[f] = e.target.value; save(); renderChart(); }
   if (e.target.dataset.secinput !== undefined) { state.chart.sections[+e.target.dataset.secinput].name = e.target.value; save(); renderChart(); }
 });
 let secDelArm = 0;
@@ -5407,7 +5450,7 @@ $('#chNewBtn').addEventListener('click', () => {
   if (used && Date.now() - chNewArm > 3000) { chNewArm = Date.now(); toast(t('confirmNew')); return; }
   const style = state.chart.style, pro = state.chart.pro;
   state.chart = { ...newChart(), style, pro };
-  csel = null; save(); renderChart(); toast(t('newChartDone'));
+  csel = null; msel = null; save(); renderChart(); toast(t('newChartDone'));
 });
 /* chart → chord sheet: add the chart's chords to the Chord Sheet page (existing ones are kept as they are) */
 function syncTitles() {
@@ -5589,15 +5632,19 @@ function undoRedo(redo) {
   to.push(hist.last);
   hist.last = from.pop();
   const d = JSON.parse(hist.last);
+  hist.doc = d.doc; state.sheetId = hist.ids[d.doc] || null;      // back in the other song: "save" must not overwrite this one
   state.chart = d.chart; state.chords = d.chords; state.title = d.title; state.subtitle = d.subtitle; state.cols = d.cols; state.editor = d.editor;
   if (state.editingId && !state.chords.some(c => c.id === state.editingId)) state.editingId = null;
   if (state.selectedId && !state.chords.some(c => c.id === state.selectedId)) state.selectedId = null;
   if (csel && !(state.chart.sections[csel.s] && state.chart.sections[csel.s].bars[csel.b])) csel = null;
   else if (csel) csel.slot = Math.min(csel.slot, Math.max(0, curBar().c.length - 1));
+  if (!csel) msel = null;
   kb.typed = '';
+  txtAt = null; $('#chSheet').classList.add('hidden'); $('#chSheet').classList.remove('flex');   // its section may be gone
   hist.mute = true;
   renderAll();
   if (state.tab === 'chart') renderChart();
+  renderTrSheet();
   save();
   hist.mute = false;
   toast(t(redo ? 'redone' : 'undone'));
@@ -5626,28 +5673,48 @@ document.addEventListener('keydown', e => {
    Every chord keeps its original (c.o / c.src) next to what we generated (c.g / c.gen); if the user edited
    the chord since, its original is worked back from what is there now. */
 const trShift = ch => ((ch.tr || 0) - (ch.easy ? ch.easy.capo : 0));
-const trCapoShown = ch => (ch && ch.easy ? ch.easy.capo : (ch && ch.capo) || 0);
+const trCapoShown = ch => (ch ? (ch.easy ? ch.easy.capo : 0) + (ch.capo || 0) : 0);   // v1.0.58: easy.capo is on top of the song's own capo
 /* key signatures by the circle of fifths:
    major  ♯: G D A E B F#     ♭: F Bb Eb Ab Db      (C natural)
    minor  ♯: Em Bm F#m C#m G#m   ♭: Dm Gm Cm Fm Bbm Ebm   (Am natural) */
 const KEY_ACC = { maj: { s: [7, 2, 9, 4, 11, 6], f: [5, 10, 3, 8, 1] }, min: { s: [4, 11, 6, 1, 8], f: [2, 7, 0, 5, 10, 3] } };
+/* v1.0.58: how a key spells its notes: { names: 12 names, dia: its own notes, lead: the raised 7th in minor }; null in C / Am */
 const keyAcc = (pc, minor) => {
-  const t = KEY_ACC[minor ? 'min' : 'maj'];
-  if (t.s.includes(pc)) return !minor && pc === 6 ? '#6' : '#';             // F# major has E#
-  if (t.f.includes(pc)) return minor && pc === 3 ? 'b6' : 'b';              // Eb minor has Cb
-  return '';
+  const t = KEY_ACC[minor ? 'min' : 'maj'], sharp = t.s.includes(pc);
+  if (!sharp && !t.f.includes(pc)) return null;
+  const names = (sharp ? SHARP_NAMES : FLAT_NAMES).slice(), lead = minor ? (pc + 11) % 12 : -1;
+  if (!minor && pc === 6) names[5] = 'E#';                                  // F# major has E#
+  if (minor && pc === 3) names[11] = 'Cb';                                  // Eb minor has Cb
+  return { names, dia: (minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map(i => (pc + i) % 12), lead, leadName: { 0: 'B#', 1: 'C#', 5: 'E#', 6: 'F#' }[lead] || SHARP_NAMES[lead] };
 };
-const accName = (pc, acc) => (acc === '#6' && pc === 5 ? 'E#' : acc === 'b6' && pc === 11 ? 'Cb' : acc[0] === '#' ? SHARP_NAMES[pc] : FLAT_NAMES[pc]);
+const keyRoot = (pc, suffix, k) => (pc === k.lead && /^dim|^m7b5/.test(suffix) ? k.leadName : k.names[pc]);      // C#dim in D minor
+/* a bass note: the key's own spelling when it belongs to the key, else as a note of the chord (A/C# in D minor) */
+const keyBass = (pc, rootPc, root, k) => (k.dia.includes(pc) ? k.names[pc] : pc === k.lead && (pc - rootPc + 12) % 12 === 4 ? k.leadName : spellIn(pc, root));
 function xposeName(name, sft, acc) {
   if (!sft) return name;
   const p = parseChord(name);
   if (!p) return name;
   const m = String(name).trim().replace(/♯/g, '#').replace(/♭/g, 'b').match(/^([A-Ga-g])([#b]?)(.*?)(?:\/([A-Ga-g])([#b]?))?$/);
   const pc = ((p.rootPc + sft) % 12 + 12) % 12;
-  const root = acc ? accName(pc, acc) : rootSpell(pc, p.suffix);
+  const root = acc ? keyRoot(pc, p.suffix, acc) : rootSpell(pc, p.suffix);
   const bpc = ((p.bassPc + sft) % 12 + 12) % 12;
-  const bass = acc ? accName(bpc, acc) : spellIn(bpc, root);
+  const bass = acc ? keyBass(bpc, pc, root, acc) : spellIn(bpc, root);
   return root + (m ? m[3] : p.suffix) + (p.bassName ? '/' + bass : '');
+}
+/* v1.0.58: the ♯/♭ switch over the whole song (sheet + chart). In ♭ mode the song's key decides: Gb and Cb in Eb minor, not F# and B */
+function respellSong() {
+  const names = [];
+  state.chart.sections.forEach(sec => sec.bars.forEach(b => b.c.forEach(c => names.push(c.n))));
+  if (!names.some(n => parseChord(n))) state.chords.forEach(c => names.push(c.name));
+  const key = songKey(names), k = state.acc === 'b' ? keyAcc(key.pc, key.minor) : null;
+  const sp = name => {
+    const p = parseChord(name), nm = respell(name);
+    if (!p || !k || !(k.dia.includes(p.rootPc) || (p.rootPc === k.lead && /^dim|^m7b5/.test(p.suffix)))) return nm;
+    const root = keyRoot(p.rootPc, p.suffix, k);
+    return root + nm.replace(/^[A-G][#b]?/, '').replace(/\/[A-G][#b]?$/, '') + (p.bassName ? '/' + keyBass(p.bassPc, p.rootPc, root, k) : '');
+  };
+  state.chart.sections.forEach(sec => sec.bars.forEach(b => b.c.forEach(c => { const gen = c.g === c.n; c.n = sp(c.n); if (gen && c.g !== undefined) c.g = c.n; })));
+  state.chords.forEach(c => { const gen = c.src && c.gen === vKey(c); c.name = sp(c.name); if (gen) c.gen = vKey(c); });   // still the generated shape: keep the way back to the original
 }
 const easySub = n => (n === 'F' ? 'Fmaj7' : n);                 // the easy version never asks for a barre F
 const isOpenV = v => v && v.base === 1 && v.frets.some(f => f === 0) && !displayBarres(v).length && Math.max(...v.frets) <= 3;
@@ -5672,7 +5739,10 @@ function songKeyPc(names) {                                        // major toni
   const ps = names.map(parseChord).filter(Boolean);
   if (!ps.length) return 0;
   let best = 0, bs = -1;
-  for (let k = 0; k < 12; k++) {
+  // v1.0.58: on a tie the key nearest to the first chord wins (its I / vi first), so a song is spelled the same whatever key it was written in
+  const near = /^m(?!aj)/.test(ps[0].suffix) ? [3, 10, 8] : [0, 5, 7], order = [...near, ...[...Array(12).keys()].filter(i => !near.includes(i))];
+  for (const off of order) {
+    const k = (ps[0].rootPc + off) % 12;
     let sc = 0;
     ps.forEach((p, i) => {
       const d = (p.rootPc - k + 12) % 12, mi = /^m(?!aj)/.test(p.suffix), dim = /^dim|^m7b5|ø/.test(p.suffix);
@@ -5701,11 +5771,12 @@ function easyCapo() {
   const names = [...new Set(sounding.filter(n => parseChord(n)))];
   if (!names.length) return 0;
   let best = null;
-  for (let k = 0; k <= 7; k++) {
+  for (let cp = 0; cp <= 7; cp++) {                               // cp: the capo on the neck; k: how far the shapes move from what is written
+    const k = cp - (ch.capo || 0);
     const shapes = names.map(n => easySub(xposeName(n, -k)));
     const barres = shapes.filter(n => !openVoicing(n)).length;
     const pref = EASY_PREF[songKeyPc(shapes)] ?? 9;
-    const score = barres * 100 + pref * 10 + k;
+    const score = barres * 100 + pref * 10 + cp;
     if (!best || score < best.score) best = { k, score };
   }
   return best.k;
@@ -5842,7 +5913,7 @@ hist.last = histSnap();
 body.stu #editorPanel,body.stu [data-tab="editor"],body.stu #cardActions,body.stu #quickAddInput,body.stu #quickAddBtn,body.stu #clearSheetBtn,
 body.stu #exportStudentBtn,body.stu #libraryBtn,body.stu [data-sheet-act],body.stu [data-tr-open],body.stu #chNewBtn,body.stu #chPalBtn,
 body.stu #chSongsBtn,body.stu #chSetBtn,body.stu #chartKb,body.stu #chToSheet,body.stu #emptyState,body.stu #edExportBtn{display:none!important}
-body.stu #titleInput,body.stu #subtitleInput{pointer-events:none}
+body.stu #titleInput,body.stu #subtitleInput,body.stu #chartView .chit{pointer-events:none}   /* v1.0.58: the chart can't be edited either */
 body.stu .add-tile,body.stu #titleInput:placeholder-shown,body.stu #subtitleInput:placeholder-shown{display:none!important}
 @media (min-width:768px){body.stu #sheetPanel{grid-column:1/-1}}
 </style>
