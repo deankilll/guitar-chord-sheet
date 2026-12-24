@@ -1,15 +1,16 @@
-// Chord sheet service worker — v1.0.59
+// Chord sheet service worker — v1.0.60
 // The app page is fetched from the network first, so a new version on GitHub Pages shows up the next time the app is opened online.
 // Without a connection, everything (page, icons, fonts) comes from the cache, so the app works offline.
-const VERSION = 'gcs-v1.0.59';
+const VERSION = 'gcs-v1.0.60';
 const CORE = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
 
+// Only this app's old caches are deleted: the other apps on deankilll.github.io (the lessons page too) keep theirs.
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('gcs-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
